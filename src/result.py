@@ -1,6 +1,23 @@
 import streamlit as st
 from datetime import datetime
 
+
+def shape_outline(shape):
+    normalized = shape.lower()
+    if "horizontal" in normalized:
+        points = "15,30 105,30 105,70 15,70"
+    elif "vertical" in normalized:
+        points = "35,15 85,15 85,85 35,85"
+    elif normalized == "square":
+        points = None
+    else:
+        points = "25,20 95,20 105,80 15,80"
+
+    if points is None:
+        return '<rect x="30" y="20" width="60" height="60" fill="none" stroke="#246BCE" stroke-width="4"/>'
+    return f'<polygon points="{points}" fill="none" stroke="#246BCE" stroke-width="4"/>'
+
+
 def show_results(patient, uploaded_xray):
 
     ai_result = st.session_state.get("ai_result", {})
@@ -8,6 +25,15 @@ def show_results(patient, uploaded_xray):
     confidence = ai_result.get("confidence")
 
     stage_data = {
+        "CS1": {
+            "description": "Pre-growth",
+            "interpretation": (
+                "The morphological characteristics of C2, C3, and C4 indicate "
+                "that the patient is in the pre-growth stage of mandibular development."
+            ),
+            "concavity": "None / None / None",
+            "shape": "Trapezoid / Trapezoid / Trapezoid",
+        },
         "CS2": {
             "description": "Acceleration of Growth Begins",
             "interpretation": (
@@ -19,6 +45,15 @@ def show_results(patient, uploaded_xray):
             "shape": "Rectangular Horizontal / Trapezoidal / Trapezoidal",
         },
 
+        "CS3": {
+            "description": "Peak Growth Approaching",
+            "interpretation": (
+                "The morphological characteristics of C2, C3, and C4 indicate "
+                "that mandibular growth is approaching its peak period."
+            ),
+            "concavity": "Moderate / Deep / Deep",
+            "shape": "Trapezoidal / Rectangular Horizontal / Square",
+        },
         "CS4": {
             "description": "Peak Growth Passed Recently",
             "interpretation": (
@@ -30,6 +65,15 @@ def show_results(patient, uploaded_xray):
             "shape": "Trapezoid / Square / Rectangular Horizontal",
         },
 
+        "CS5": {
+            "description": "Growth Deceleration",
+            "interpretation": (
+                "The morphological characteristics of C2, C3, and C4 indicate "
+                "that mandibular growth is decelerating and approaching completion."
+            ),
+            "concavity": "Deep / Deep / Deep",
+            "shape": "Square / Rectangular Vertical / Rectangular Vertical",
+        },
         "CS6": {
             "description": "Growth Completed",
             "interpretation": (
@@ -200,6 +244,17 @@ def show_results(patient, uploaded_xray):
         font-weight: 600;
     }
 
+    .flat {
+        color: #64748B;
+        font-weight: 600;
+    }
+
+    .concavity-warning {
+        color: #B45309;
+        font-size: 12px;
+        margin-top: 6px;
+    }
+
     .shape-box {
         background: #FAFCFF;
         border: 1px solid #DCE3EA;
@@ -367,22 +422,55 @@ def show_results(patient, uploaded_xray):
             <div class="section-title">2. Concavity Analysis (CV2–CV4)</div>
         """, unsafe_allow_html=True)
 
+        image_columns = st.columns(3, gap="small")
+        for vertebra, image_column in zip(vertebra_order, image_columns):
+            item = concavity_by_vertebra.get(vertebra)
+            debug_image = item.get("debug_image") if item else None
+            with image_column:
+                if debug_image is not None:
+                    st.image(
+                        debug_image,
+                        channels="BGR",
+                        caption=f"{vertebra} landmarks",
+                        width="stretch",
+                    )
+                else:
+                    st.caption(f"{vertebra}: no detected vertebra image available")
+
         rows = ""
+        warnings = []
 
         for vertebra in vertebra_order:
             item = concavity_by_vertebra.get(vertebra)
 
             if item and item.get("depth_px") is not None:
                 depth_text = f'{item["depth_px"]:.2f} px'
-                classification = item.get(
-                    "classification",
-                    "Unable to Analyse"
-                )
+                ratio = item.get("depth_ratio")
+                ratio_text = f"{ratio * 100:.1f}%" if ratio is not None else "-"
+                classification = item.get("classification", "Unable to Analyse")
             else:
                 depth_text = "Unavailable"
+                ratio_text = "-"
                 classification = "Unable to Analyse"
 
-            rows += f"<tr><td>{vertebra}</td><td>{depth_text}</td><td>{classification}</td></tr>"
+            if item and item.get("warning"):
+                warnings.append(f'{vertebra}: {item["warning"]}')
+
+            css_class = {
+                "Deep": "deep",
+                "Moderate": "moderate",
+                "Flat": "flat",
+            }.get(classification, "")
+
+            rows += (
+                f"<tr><td>{vertebra}</td><td>{depth_text}</td>"
+                f"<td>{ratio_text}</td>"
+                f'<td class="{css_class}">{classification}</td></tr>'
+            )
+
+        warning_html = "".join(
+            f'<div class="concavity-warning">&#9888; {w}</div>' for w in warnings
+        )
 
         st.markdown(f"""
         <table class="concavity-table">
@@ -390,6 +478,7 @@ def show_results(patient, uploaded_xray):
                 <tr>
                     <th>Vertebra</th>
                     <th>Depth (px)</th>
+                    <th>Depth / Width</th>
                     <th>Classification</th>
                 </tr>
             </thead>
@@ -397,11 +486,26 @@ def show_results(patient, uploaded_xray):
                 {rows}
             </tbody>
         </table>
+        {warning_html}
         <p style="font-size:12px;color:#64748B;margin-top:10px;">
-            Depth is an experimental estimate in pixels and is not calibrated to millimetres.
+            Depth is the perpendicular distance from the deepest point of the
+            inferior border to the line joining its two endpoints. It is an
+            experimental estimate in pixels and is not calibrated to millimetres.
         </p>
         </div>
         """, unsafe_allow_html=True)
+
+        concavity_overlay = ai_result.get("concavity_overlay")
+        if concavity_overlay is not None:
+            st.image(
+                concavity_overlay,
+                channels="BGR",
+                caption=(
+                    "Green: inferior border | Yellow: reference line | "
+                    "Blue: endpoints | Red: deepest point and depth"
+                ),
+                use_container_width=True,
+            )
 
     # ============================================================
     # 3 & 4. VERTEBRAL SHAPE + MORPHOLOGICAL MEASUREMENTS
@@ -410,58 +514,61 @@ def show_results(patient, uploaded_xray):
     col1, col2 = st.columns(2)
 
     with col1:
+        predicted_shapes = [
+            value.strip()
+            for value in current_stage["shape"].split("/")
+        ]
+
         st.markdown("""
         <div class="section-card-equal">
             <div class="section-title">3. Vertebral Shape Classification</div>
-            <div style="text-align:center;font-size:14px;font-weight:600;color:#64748B;margin-bottom:10px;">Predicted Shape</div>
-            <div style="display:flex;justify-content:center;gap:8px;">
-                <div style="text-align:center;flex:1;">
-                    <div style="height:90px;display:flex;align-items:center;justify-content:center;">
-                        <svg width="80" height="70" viewBox="0 0 120 100">
-                            <polygon points="20,25 100,25 95,75 25,75" fill="none" stroke="#246BCE" stroke-width="4"/>
-                        </svg>
-                    </div>
-                    <div style="font-size:14px;font-weight:700;color:#334155;">C2</div>
-                    <div style="font-size:12px;color:#64748B;margin-top:4px;">Rectangular<br>Horizontal</div>
+        """, unsafe_allow_html=True)
+
+        shape_columns = st.columns(3)
+        shape_rows = ""
+        for vertebra, shape, shape_column in zip(
+            ("C2", "C3", "C4"), predicted_shapes, shape_columns
+        ):
+            with shape_column:
+                st.markdown(f"""
+                <div style="height:90px;display:flex;align-items:center;justify-content:center;">
+                    <svg width="80" height="70" viewBox="0 0 120 100">
+                        {shape_outline(shape)}
+                    </svg>
                 </div>
-                <div style="text-align:center;flex:1;">
-                    <div style="height:90px;display:flex;align-items:center;justify-content:center;">
-                        <svg width="80" height="70" viewBox="0 0 120 100">
-                            <rect x="30" y="20" width="60" height="60" fill="none" stroke="#246BCE" stroke-width="4"/>
-                        </svg>
-                    </div>
-                    <div style="font-size:14px;font-weight:700;color:#334155;">C3</div>
-                    <div style="font-size:12px;color:#64748B;margin-top:4px;">Square</div>
-                </div>
-                <div style="text-align:center;flex:1;">
-                    <div style="height:90px;display:flex;align-items:center;justify-content:center;">
-                        <svg width="80" height="70" viewBox="0 0 120 100">
-                            <polygon points="35,20 85,20 100,80 20,80" fill="none" stroke="#246BCE" stroke-width="4"/>
-                        </svg>
-                    </div>
-                    <div style="font-size:14px;font-weight:700;color:#334155;">C4</div>
-                    <div style="font-size:12px;color:#64748B;margin-top:4px;">Trapezoidal</div>
-                </div>
-            </div>
+                <div style="text-align:center;font-size:14px;font-weight:700;color:#334155;">{vertebra}</div>
+                <div style="text-align:center;font-size:12px;color:#64748B;margin-top:4px;">{shape}</div>
+                """, unsafe_allow_html=True)
+            shape_rows += f"<tr><td>{vertebra}</td><td><b>{shape}</b></td></tr>"
+
+        st.markdown(f"""
             <table class="measurement-table" style="margin-top:18px;">
                 <tr><th>Vertebra</th><th>Shape</th></tr>
-                <tr><td>C2</td><td><b>Rectangular Horizontal</b></td></tr>
-                <tr><td>C3</td><td><b>Square</b></td></tr>
-                <tr><td>C4</td><td><b>Trapezoidal</b></td></tr>
+                {shape_rows}
             </table>
         </div>
         """, unsafe_allow_html=True)
 
     with col2:
-        st.markdown("""
+        measurement_rows = {}
+        for vertebra in ("CV2", "CV3", "CV4"):
+            item = concavity_by_vertebra.get(vertebra)
+            measurements = item.get("morphological_measurements") if item else None
+            measurement_rows[vertebra] = measurements or {}
+
+        def measurement_text(vertebra, key):
+            value = measurement_rows[vertebra].get(key)
+            return "Unavailable" if value is None else f"{value:.2f} px"
+
+        st.markdown(f"""
         <div class="section-card-equal">
-            <div class="section-title">4. Morphological Measurements (mm)</div>
+            <div class="section-title">4. Morphological Measurements (px)</div>
             <table class="measurement-table">
                 <tr><th>Measurement</th><th>C2</th><th>C3</th><th>C4</th></tr>
-                <tr><td>Anterior Height (AH)</td><td>7.7</td><td>8.2</td><td>8.5</td></tr>
-                <tr><td>Posterior Height (PH)</td><td>6.6</td><td>7.8</td><td>7.9</td></tr>
-                <tr><td>Middle Height (MH)</td><td>7.0</td><td>8.0</td><td>8.2</td></tr>
-                <tr><td>Width (W)</td><td>12.3</td><td>10.1</td><td>10.3</td></tr>
+                <tr><td>Anterior Height (AH)</td><td>{measurement_text("CV2", "AH")}</td><td>{measurement_text("CV3", "AH")}</td><td>{measurement_text("CV4", "AH")}</td></tr>
+                <tr><td>Middle Height (MH)</td><td>{measurement_text("CV2", "MH")}</td><td>{measurement_text("CV3", "MH")}</td><td>{measurement_text("CV4", "MH")}</td></tr>
+                <tr><td>Posterior Height (PH)</td><td>{measurement_text("CV2", "PH")}</td><td>{measurement_text("CV3", "PH")}</td><td>{measurement_text("CV4", "PH")}</td></tr>
+                <tr><td>Width (W)</td><td>{measurement_text("CV2", "W")}</td><td>{measurement_text("CV3", "W")}</td><td>{measurement_text("CV4", "W")}</td></tr>
             </table>
         </div>
         """, unsafe_allow_html=True)

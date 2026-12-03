@@ -2,6 +2,8 @@
 Dr Aina punya models (ai_model_old) is more accurate than yang baru. tapi bila tengok confusion matrix, rasa macam lightbgm punya lagi elok
 cumanya taktau dr aina pakai code mana sebab confusion dia by stages while yang develop baru guna 2-6
 
+4/12/2026
+dah betulkan concavity analysis and shape classification
+
 next to-do:
-cari code yang dr aina pakai supaya boleh compare confusion matrix
-labels untuk train takde S1 sebabtu ai ingat ada 5 stages je. so kena betulkan balik
+update dashboard

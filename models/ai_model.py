@@ -10,8 +10,8 @@ from models.concavity_analysis import (
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-CLASSIFY_MODEL_PATH = BASE_DIR / "outputs" / "classify" / "train3" / "weights" / "best.pt"
-DETECT_MODEL_PATH = BASE_DIR / "outputs" / "train" / "train_1202" / "weights" / "last.pt"
+CLASSIFY_MODEL_PATH = BASE_DIR / "models" / "best_classify.pt"
+DETECT_MODEL_PATH = BASE_DIR / "models" / "best_detect.pt"
 
 
 def load_model(model_path):

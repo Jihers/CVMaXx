@@ -408,9 +408,7 @@ def show_results(patient, uploaded_xray):
     
     
     with col2:
-        concavity_results = st.session_state.get("manual_concavity_results", [])
-
-        concavity_image = st.session_state.get("manual_concavity_image")
+        concavity_results = ai_result.get("concavity_results", [])
 
         vertebra_order = ["CV2", "CV3", "CV4"]
 
@@ -434,7 +432,7 @@ def show_results(patient, uploaded_xray):
                     st.image(
                         debug_image,
                         channels="BGR",
-                        caption=f"{vertebra} landmarks",
+                        caption=f"{vertebra} automated concavity analysis",
                         width="stretch",
                     )
                 else:

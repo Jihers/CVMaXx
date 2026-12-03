@@ -31,6 +31,24 @@ from __future__ import annotations
 
 import math
 
+"""
+CVM lower-border concavity analysis (C2, C3, C4)
+on lateral cephalometric radiographs.
+
+Manual landmark selection:
+lp = Most posterior point of the lower border
+lm = Deepest point of the lower-border concavity
+la = Most anterior point of the lower border
+
+Concavity depth = perpendicular distance from lm to lp-la line.
+Concavity is PRESENT if depth >= 1 mm.
+
+Run: streamlit run cvm_concavity_app.py
+"""
+
+from dataclasses import dataclass
+from typing import Optional
+
 import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, median_filter

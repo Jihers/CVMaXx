@@ -408,13 +408,16 @@ def show_results(patient, uploaded_xray):
     
     
     with col2:
-        ai_result = st.session_state.get("ai_result", {})
-        concavity_results = ai_result.get("concavity_results", [])
+        concavity_results = st.session_state.get("manual_concavity_results", [])
+
+        concavity_image = st.session_state.get("manual_concavity_image")
+
         vertebra_order = ["CV2", "CV3", "CV4"]
+
         concavity_by_vertebra = {
             item["vertebra"]: item
             for item in concavity_results
-            if item.get("vertebra") in vertebra_order
+            if item["vertebra"] in vertebra_order
         }
 
         st.markdown("""

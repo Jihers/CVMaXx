@@ -7,3 +7,5 @@ dah betulkan concavity analysis and shape classification
 
 next to-do:
 update dashboard
+
+db password: cvmfskm2026

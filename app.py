@@ -1,45 +1,36 @@
+
 import streamlit as st
 import streamlit.components.v1 as components
 
-from src.dashboard import show_dashboard
-from src.assessment import show_assessment
-from src.history import show_history
-from src.setting import show_setting
-from src.result import show_results
-
-
-# --------------------------------------------------
-# Page configuration
-# --------------------------------------------------
-
-st.markdown("""
-<style>
-
-    /* Keep header so sidebar toggle remains available */
-    header {
-        background: transparent !important;
-    }
-
-    /* Hide footer */
-    footer {
-        display: none !important;
-    }
-
-    /* Reduce top spacing */
-    .block-container {
-        padding-top: 1rem !important;
-        padding-bottom: 1rem !important;
-    }
-
-</style>
-""", unsafe_allow_html=True)
-
+# Page configuration must come before other Streamlit commands
 st.set_page_config(
     page_title="CVMaXx",
     page_icon="🦷",
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+# Existing pages
+from src.dashboard import show_dashboard
+from src.assessment import show_assessment
+from src.history import show_history
+from src.setting import show_setting
+from src.result import show_results
+
+# Supabase authentication
+from database.auth import show_login, logout
+
+
+# --------------------------------------------------
+# Authentication Gate
+# --------------------------------------------------
+
+if not show_login():
+    st.stop()
+
+# Get logged-in user information
+current_user = st.session_state.auth_user
+user_role = current_user["role"]
 
 # --------------------------------------------------
 # Custom styling
@@ -180,6 +171,30 @@ st.markdown("""
         color: #4F2BED !important;
     }
 
+    section[data-testid="stSidebar"] hr {
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        border-top: 1px solid #ddd !important;
+    }
+
+    section[data-testid="stSidebar"] .st-key-sidebar_logout button {
+        height: 34px !important;
+        min-height: 34px !important;
+        padding: 4px 6px !important;
+        border: none !important;
+        background: transparent !important;
+        font-size: 14px !important;
+        white-space: nowrap !important;
+        text-align: right !important;
+        justify-content: flex-end !important;
+    }
+
+    section[data-testid="stSidebar"] .st-key-sidebar_logout button:hover {
+        background-color: #F1EEFF !important;
+        color: #4F2BED !important;
+    }
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -188,10 +203,29 @@ st.markdown("""
 # Sidebar
 # --------------------------------------------------
 
+
 with st.sidebar:
 
     st.title("🦷 CVMaXx")
     st.caption("Cervical Vertebral Maturation")
+
+    # Logged-in user information
+    st.divider()
+
+    name_column, logout_column = st.columns([3, 2], gap="small")
+    with name_column:
+        st.markdown(f"**{current_user['full_name']}**")
+        st.caption(f"Role: {user_role.capitalize()}")
+    with logout_column:
+        if st.button(
+            "↪ Logout",
+            key="sidebar_logout",
+            help="Logout",
+            use_container_width=True
+        ):
+            logout()
+
+    st.divider()
 
     # Live date and time
     components.html(

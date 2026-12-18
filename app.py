@@ -2,7 +2,6 @@
 import streamlit as st
 import streamlit.components.v1 as components
 
-# Page configuration must come before other Streamlit commands
 st.set_page_config(
     page_title="CVMaXx",
     page_icon="🦷",
@@ -10,14 +9,11 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Existing pages
 from src.dashboard import show_dashboard
 from src.assessment import show_assessment
 from src.history import show_history
 from src.setting import show_setting
 from src.result import show_results
-
-# Supabase authentication
 from database.auth import show_login, logout
 
 
@@ -208,8 +204,6 @@ with st.sidebar:
 
     st.title("🦷 CVMaXx")
     st.caption("Cervical Vertebral Maturation")
-
-    # Logged-in user information
     st.divider()
 
     name_column, logout_column = st.columns([3, 2], gap="small")
@@ -221,7 +215,7 @@ with st.sidebar:
             "↪ Logout",
             key="sidebar_logout",
             help="Logout",
-            use_container_width=True
+            width="stretch"
         ):
             logout()
 
@@ -313,7 +307,7 @@ with st.sidebar:
             if st.button(
                 f"{icon}   {name}",
                 key=f"nav_{name}",
-                use_container_width=True
+                width="stretch"
             ):
                 st.session_state.page = name
                 st.rerun()

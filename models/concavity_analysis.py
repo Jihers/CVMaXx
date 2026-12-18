@@ -464,35 +464,3 @@ def draw_concavity_debug_panel(res, image_bgr):
     scale = min(4, 1600 / max(gray.shape[:2]))
     interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
     return cv2.resize(gray, None, fx=scale, fy=scale, interpolation=interpolation)
-
-
-if __name__ == "__main__":
-    import argparse
-    import os
-    from ultralytics import YOLO
-
-    ap = argparse.ArgumentParser(description="Run detection + concavity analysis on one image")
-    ap.add_argument("image")
-    ap.add_argument("--weights", default="best_detect.pt")
-    ap.add_argument("--out", default="concavity_debug")
-    args = ap.parse_args()
-
-    os.makedirs(args.out, exist_ok=True)
-    det = YOLO(args.weights)(args.image)[0]
-    results = analyse_detections(det, debug=True)
-    cv2.imwrite(os.path.join(args.out, "overlay.png"),
-                draw_concavity_overlay(det.orig_img, results))
-
-    for r in results:
-        line = f'{r["vertebra"]}: '
-        if r["depth_px"] is None:
-            line += f'unable to analyse ({r["warning"]})'
-        else:
-            line += (f'depth {r["depth_px"]:.2f}px  ratio {r["depth_ratio"]:.3f}  '
-                     f'{r["classification"]}  edge_quality {r["edge_quality"]}')
-            if r["warning"]:
-                line += f'  [!] {r["warning"]}'
-            cv2.imwrite(os.path.join(args.out, f'{r["vertebra"]}_debug.png'),
-                        draw_concavity_debug_panel(r, det.orig_img))
-        print(line)
-    print(f"debug images saved in {args.out}/")

@@ -82,7 +82,7 @@ def show_dashboard():
 
     st.dataframe(
         recent_predictions,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         height=170
     )
@@ -134,7 +134,7 @@ def show_dashboard():
 
         st.plotly_chart(
             fig,
-            use_container_width=True
+            width="stretch"
         )
 
     st.divider()

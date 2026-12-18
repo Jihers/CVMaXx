@@ -1,0 +1,9 @@
+
+# Path to the dataset
+test: "C:/Users/Administrator/Documents/CVMaXx/dataset/images/testing"
+train: "C:/Users/Administrator/Documents/CVMaXx/dataset/images/train"  # path to training images folder
+val: "C:/Users/Administrator/Documents/CVMaXx/dataset/images/val"    # path to validation images folder
+
+# Classes
+nc: 3  # number of classes in your dataset
+names: ['cv2', 'cv3', 'cv4']  # list of class names

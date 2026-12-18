@@ -1,13 +1,12 @@
+
 import streamlit as st
+
 
 def show_setting():
     st.title("Settings")
     st.write("Configure CVMaXx system preferences and assessment settings.")
 
-    # --------------------------------------------------
     # General Settings
-    # --------------------------------------------------
-
     with st.container(key="settings-card"):
 
         st.subheader("General Settings")
@@ -31,7 +30,6 @@ def show_setting():
         st.divider()
 
         st.subheader("Assessment Settings")
-        6
 
         st.checkbox(
             "Show assessment recommendations",
@@ -45,6 +43,7 @@ def show_setting():
             help="Automatically save completed assessments to Assessment History."
         )
 
+    # About CVMaXx
     with st.container(key="about-card"):
 
         st.subheader("About CVMaXx")
@@ -56,3 +55,46 @@ def show_setting():
             Developed for orthodontic skeletal maturity evaluation
             """
         )
+
+    # Dataset Import - Admin Only
+    current_user = st.session_state.get("auth_user", {})
+
+    if current_user.get("role") == "admin":
+        st.divider()
+        show_dataset_import()
+
+
+def show_dataset_import():
+    from database.import_dataset import import_dataset
+
+    st.subheader("Import X-ray Dataset")
+
+    st.write(
+        "Upload a ZIP file containing X-rays named "
+        "S1_PATIENT NAME.png through S6_PATIENT NAME.png."
+    )
+
+    uploaded_zip = st.file_uploader(
+        "Select dataset ZIP",
+        type=["zip"],
+        key="dataset_zip"
+    )
+
+    if uploaded_zip:
+        if st.button("Import Dataset", type="primary"):
+
+            with st.spinner("Importing X-ray dataset..."):
+                results = import_dataset(uploaded_zip)
+
+            st.success("Import process completed.")
+
+            col1, col2, col3 = st.columns(3)
+
+            col1.metric("Successful", results["successful"])
+            col2.metric("Skipped", results["skipped"])
+            col3.metric("Failed", results["failed"])
+
+            if results["errors"]:
+                with st.expander("View skipped files and errors"):
+                    for error in results["errors"]:
+                        st.write(error)

@@ -1,213 +1,235 @@
-import streamlit as st
-from src.patient_data import load_patients
 
+import streamlit as st
+from datetime import datetime
+
+from database.client import get_supabase
+from src.stage_data import get_stage_data
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+
+def format_assessment_date(date_value):
+    if isinstance(date_value, str):
+        date_value = datetime.fromisoformat(
+            date_value.replace("Z", "+00:00")
+        )
+
+    malaysia_time = date_value.astimezone(
+        ZoneInfo("Asia/Kuala_Lumpur")
+    )
+
+    return malaysia_time.strftime("%d %b %Y, %I:%M %p")
 
 def show_history():
 
     st.title("Assessment History")
     st.write("View and manage previous CVM assessments.")
 
-    patients = load_patients()
+    supabase = get_supabase()
 
-    assessment_history = [
-        [
-            patient["patient_id"],
-            patient["name"],
-            patient["last_visit"],
-            patient["visit_reason"],
-            patient["stage"],
-            {
-                "CS1": "Pre-growth",
-                "CS2": "Acceleration",
-                "CS3": "Peak growth",
-                "CS4": "Peak growth",
-                "CS5": "Maturation",
-                "CS6": "Post-growth"
-            }.get(patient["stage"], "")
-        ]
-        for _, patient in patients.iterrows()
-    ]
+    # --------------------------------------------------
+    # Retrieve Supabase Data
+    # --------------------------------------------------
+
+    try:
+        assessment_response = (
+            supabase.table("assessments")
+            .select(
+                "assessment_id, xray_id, predicted_stage, "
+                "confidence, assessed_by, assessment_date"
+            )
+            .order("assessment_date", desc=True)
+            .execute()
+        )
+
+        patient_response = (
+            supabase.table("patients")
+            .select("patient_id, patient_name")
+            .execute()
+        )
+
+        radiograph_response = (
+            supabase.table("radiographs")
+            .select(
+                "xray_id, patient_id, actual_stage, "
+                "source_filename, image_path"
+            )
+            .execute()
+        )
+
+    except Exception as e:
+        st.error(f"Unable to retrieve assessment history: {e}")
+        return
+
+    assessments = assessment_response.data or []
+    patients = patient_response.data or []
+    radiographs = radiograph_response.data or []
+
+    if not assessments:
+        st.info("No previous assessments found.")
+        return
+
+    # --------------------------------------------------
+    # Create Lookup Dictionaries
+    # --------------------------------------------------
+
+    patient_lookup = {
+        patient["patient_id"]: patient
+        for patient in patients
+    }
+
+    radiograph_lookup = {
+        xray["xray_id"]: xray
+        for xray in radiographs
+    }
+
+    # Combine assessment, patient and radiograph information
+    assessment_history = []
+
+    for assessment in assessments:
+
+        xray = radiograph_lookup.get(assessment["xray_id"])
+
+        if not xray:
+            continue
+
+        patient = patient_lookup.get(xray["patient_id"])
+
+        if not patient:
+            continue
+
+        stage = assessment.get("predicted_stage")
+        stage_info = get_stage_data(stage)
+
+        assessment_history.append({
+            "assessment_id": assessment["assessment_id"],
+            "xray_id": assessment["xray_id"],
+            "patient_id": patient["patient_id"],
+            "patient_name": patient["patient_name"],
+            "assessment_date": assessment.get("assessment_date"),
+            "predicted_stage": stage,
+            "actual_stage": xray.get("actual_stage"),
+            "confidence": assessment.get("confidence"),
+            "growth_phase": stage_info.get("growth_phase", "—"),
+            "source_filename": xray.get("source_filename"),
+            "image_path": xray.get("image_path")
+        })
+
+    if not assessment_history:
+        st.info("No assessment records could be matched with patients and X-rays.")
+        return
 
     # --------------------------------------------------
     # View Previous Assessment
     # --------------------------------------------------
 
-    @st.dialog("Previous Assessment")
-    def show_previous_assessment(patient):
+    @st.dialog("Previous Assessment", width="large")
+    def show_previous_assessment(assessment):
 
-        previous_stage = patient["previous_cvm_stage"]
+        stage = assessment["predicted_stage"]
+        stage_info = get_stage_data(stage)
 
-        stage_data = {
-            "CS1": {
-                "growth_phase": "Pre-growth",
-                "concavity": "None / None / None",
-                "shape": "Trapezoid / Trapezoid / Trapezoid",
-                "confidence": "90.5%",
-                "interpretation": (
-                    "The morphological characteristics of C2, C3, and C4 "
-                    "indicate that the patient is in the pre-growth stage "
-                    "of mandibular development."
-                )
-            },
+        confidence = assessment["confidence"]
 
-            "CS2": {
-                "growth_phase": "Acceleration of Growth Begins",
-                "concavity": "Moderate / Moderate / Moderate",
-                "shape": "Rectangular Horizontal / Trapezoidal / Trapezoidal",
-                "confidence": "91.8%",
-                "interpretation": (
-                    "The morphological characteristics of C2, C3, and C4 "
-                    "indicate that mandibular growth acceleration has begun."
-                )
-            },
+        confidence_text = (
+            f"{float(confidence):.1f}%"
+            if confidence is not None
+            else "Unavailable"
+        )
 
-            "CS3": {
-                "growth_phase": "Peak Growth Approaching",
-                "concavity": "Moderate / Deep / Deep",
-                "shape": "Trapezoidal / Rectangular Horizontal / Square",
-                "confidence": "92.0%",
-                "interpretation": (
-                    "The morphological characteristics of C2, C3, and C4 "
-                    "indicate that the patient is approaching the peak "
-                    "mandibular growth period."
-                )
-            },
+        formatted_date = format_assessment_date(assessment["assessment_date"])
 
-            "CS4": {
-                "growth_phase": "Peak Growth Passed Recently",
-                "concavity": "Deep / Moderate / Moderate",
-                "shape": "Trapezoid / Square / Rectangular Horizontal",
-                "confidence": "92.4%",
-                "interpretation": (
-                    "The morphological characteristics of C2, C3, and C4 "
-                    "indicate that the peak mandibular growth period has "
-                    "recently passed."
-                )
-            },
-
-            "CS5": {
-                "growth_phase": "Growth Deceleration",
-                "concavity": "Deep / Deep / Deep",
-                "shape": "Square / Rectangular Vertical / Rectangular Vertical",
-                "confidence": "93.2%",
-                "interpretation": (
-                    "The morphological characteristics of C2, C3, and C4 "
-                    "indicate that mandibular growth is decelerating and "
-                    "approaching completion."
-                )
-            },
-
-            "CS6": {
-                "growth_phase": "Growth Completed",
-                "concavity": "Deep / Deep / Deep",
-                "shape": "Rectangular Vertical / Rectangular Vertical / Rectangular Vertical",
-                "confidence": "94.1%",
-                "interpretation": (
-                    "The morphological characteristics of C2, C3, and C4 "
-                    "indicate that mandibular growth has essentially been "
-                    "completed."
-                )
-            }
-        }
-
-        result = stage_data.get(previous_stage, {
-            "growth_phase": "—",
-            "concavity": "—",
-            "shape": "—",
-            "confidence": "—",
-            "interpretation": "No previous assessment information available."
-        })
-
-        # --------------------------------------------------
         # Patient Information
-        # --------------------------------------------------
-
         st.markdown("### Patient Information")
 
         col1, col2 = st.columns(2)
 
         with col1:
-            st.write(f"**Patient ID:** {patient['patient_id']}")
-            st.write(f"**Name:** {patient['name']}")
-            st.write(f"**Date of Birth:** {patient['date_of_birth']}")
-            st.write(f"**Age:** {patient['age']}")
+            st.write(f"**Patient ID:** {assessment['patient_id']}")
+            st.write(f"**Name:** {assessment['patient_name']}")
 
         with col2:
-            st.write(f"**Gender:** {patient['gender']}")
-            st.write(f"**Last Visit:** {patient['last_visit']}")
-            st.write(f"**Visit Reason:** {patient['visit_reason']}")
-            st.write(f"**Referring Doctor:** {patient['referring_doctor']}")
+            st.markdown(f"**Assessment Date:** {formatted_date}")
+            st.write(f"**X-ray File:** {assessment['source_filename'] or '—'}")
 
         st.markdown("---")
 
-        # --------------------------------------------------
-        # Previous Assessment
-        # --------------------------------------------------
-
-        st.markdown("### Previous Assessment")
+        # Assessment Information
+        st.markdown("### Assessment Information")
 
         col1, col2 = st.columns(2)
 
         with col1:
-            st.write(f"**Previous CVM Stage:** {previous_stage}")
+            st.write(f"**Assessment ID:** {assessment['assessment_id']}")
+            st.write(f"**Predicted CVM Stage:** {stage}")
+            st.write(f"**Growth Phase:** {stage_info.get('growth_phase', '—')}")
 
         with col2:
-            st.write(f"**Growth Phase:** {result['growth_phase']}")
+            st.write(f"**Confidence:** {confidence_text}")
+            st.write(f"**Actual CVM Stage:** {assessment['actual_stage'] or '—'}")
 
         st.markdown("---")
 
-        # --------------------------------------------------
-        # Automated Clinical Report Summary
-        # --------------------------------------------------
-
+        # Clinical Report
         st.markdown("### Automated Clinical Report Summary")
 
-        st.write(
-            f"**Predicted CVM Stage:** {previous_stage}"
-        )
+        st.write(f"**Predicted CVM Stage:** {stage}")
+        st.write(f"**Growth Phase:** {stage_info.get('growth_phase', '—')}")
+        st.write(f"**Concavity (C2/C3/C4):** {stage_info.get('concavity', '—')}")
+        st.write(f"**Shape (C2/C3/C4):** {stage_info.get('shape', '—')}")
+        st.write(f"**Confidence:** {confidence_text}")
 
         st.write(
-            f"**Growth Phase:** {result['growth_phase']}"
-        )
-
-        st.write(
-            f"**Concavity (C2/C3/C4):** {result['concavity']}"
-        )
-
-        st.write(
-            f"**Shape (C2/C3/C4):** {result['shape']}"
-        )
-
-        st.write(
-            f"**Confidence:** {result['confidence']}"
-        )
-
-        st.write(
-            f"**Clinical Interpretation:** {result['interpretation']}"
+            f"**Clinical Interpretation:** "
+            f"{stage_info.get('interpretation', 'No interpretation available.')}"
         )
 
         st.markdown("---")
 
-        # --------------------------------------------------
-        # Clinical Information
-        # --------------------------------------------------
+        # Morphological Measurements
+        st.markdown("### Morphological Measurements")
 
-        st.markdown("### Clinical Information")
+        try:
+            measurement_response = (
+                supabase.table("morphological_measurements")
+                .select(
+                    "vertebra, height_px, width_px, depth_px, "
+                    "concavity, height_width_ratio"
+                )
+                .eq("assessment_id", assessment["assessment_id"])
+                .execute()
+            )
 
-        st.write(
-            f"**Medical History:** "
-            f"{patient['medical_history']}"
-        )
+            measurements = measurement_response.data or []
 
-        st.write(
-            f"**Dental History:** "
-            f"{patient['dental_history']}"
-        )
+            if measurements:
 
-        st.write(
-            f"**Clinic:** "
-            f"{patient['clinic']}"
-        )
+                measurements = sorted(
+                    measurements,
+                    key=lambda item: item["vertebra"]
+                )
+
+                st.dataframe(
+                    [
+                        {
+                            "Vertebra": item["vertebra"],
+                            "Height (px)": item["height_px"],
+                            "Width (px)": item["width_px"],
+                            "Depth (px)": item["depth_px"],
+                            "Concavity": item["concavity"],
+                            "Height/Width Ratio": item["height_width_ratio"]
+                        }
+                        for item in measurements
+                    ],
+                    hide_index=True,
+                    width="stretch"
+                )
+
+            else:
+                st.info("No morphological measurements have been saved for this assessment.")
+
+        except Exception as e:
+            st.warning(f"Unable to retrieve morphological measurements: {e}")
 
     # --------------------------------------------------
     # Assessment History Card
@@ -242,15 +264,40 @@ def show_history():
                 label_visibility="collapsed"
             )
 
-        # Header
+        # Apply filters
+        filtered_history = assessment_history
+
+        if search:
+            search = search.lower()
+
+            filtered_history = [
+                item for item in filtered_history
+                if search in item["patient_id"].lower()
+                or search in item["patient_name"].lower()
+            ]
+
+        if stage_filter != "All CVM Stages":
+            filtered_history = [
+                item for item in filtered_history
+                if item["predicted_stage"] == stage_filter
+            ]
+
+        if not filtered_history:
+            st.info("No matching assessment records found.")
+            return
+
+        # --------------------------------------------------
+        # Table Header
+        # --------------------------------------------------
+
         col1, col2, col3, col4, col5, col6 = st.columns(
-            [2.5, 1.2, 1.2, 1.2, 1.5, 2.0]
+            [2.5, 1.2, 1.2, 1.2, 1.5, 1.5]
         )
 
         col1.write("**PATIENT ID**  \n**PATIENT NAME**")
         col2.write("**DATE**")
-        col3.write("**VISIT REASON**")
-        col4.write("**CVM STAGE**")
+        col3.write("**ACTUAL STAGE**")
+        col4.write("**PREDICTED STAGE**")
         col5.write("**GROWTH PHASE**")
 
         with col6:
@@ -265,66 +312,40 @@ def show_history():
             unsafe_allow_html=True
         )
 
-        # Filter data
-        filtered_history = assessment_history
+        # --------------------------------------------------
+        # Assessment Rows
+        # --------------------------------------------------
 
-        if search:
-            filtered_history = [
-                assessment for assessment in filtered_history
-                if search.lower() in assessment[0].lower()
-                or search.lower() in assessment[1].lower()
-            ]
-
-        if stage_filter != "All CVM Stages":
-            filtered_history = [
-                assessment for assessment in filtered_history
-                if assessment[4] == stage_filter
-            ]
-
-        # Patient rows
         for i, assessment in enumerate(filtered_history):
 
             col1, col2, col3, col4, col5, col6 = st.columns(
-                [2.5, 1.2, 1.2, 1.2, 1.5, 2.0]
+                [2.5, 1.2, 1.2, 1.2, 1.5, 1.5]
             )
+
+            date_value = format_assessment_date( assessment["assessment_date"])
+
+            if date_value:
+                date_value = date_value[:10]
+            else:
+                date_value = "—"
 
             col1.write(
-                f"**{assessment[0]}**  \n{assessment[1]}"
+                f"**{assessment['patient_id']}**  \n"
+                f"{assessment['patient_name']}"
             )
 
-            col2.write(assessment[2])
-            col3.write(assessment[3])
-            col4.write(assessment[4])
-            col5.write(assessment[5])
+            col2.write(date_value)
+            col3.write(assessment["actual_stage"] or "—")
+            col4.write(assessment["predicted_stage"] or "—")
+            col5.write(assessment["growth_phase"])
 
             with col6:
-
-                btn1, btn2 = st.columns(2)
-
-                with btn1:
-                    with st.container(
-                        key=f"history-view-{assessment[0]}"
-                    ):
-                        if st.button(
-                            "View",
-                            key=f"history_view_{assessment[0]}",
-                            use_container_width=True
-                        ):
-                            patient = patients[
-                                patients["patient_id"] == assessment[0]
-                            ].iloc[0]
-
-                            show_previous_assessment(patient)
-
-                # with btn2:
-                #     with st.container(
-                #         key=f"history-delete-{assessment[0]}"
-                #     ):
-                #         st.button(
-                #             "Delete",
-                #             key=f"history_delete_{assessment[0]}",
-                #             use_container_width=True
-                #         )
+                if st.button(
+                    "View",
+                    key=f"history_view_{assessment['assessment_id']}",
+                    width="stretch"
+                ):
+                    show_previous_assessment(assessment)
 
             if i < len(filtered_history) - 1:
                 st.markdown(

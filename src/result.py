@@ -1,6 +1,6 @@
 import streamlit as st
 from datetime import datetime
-
+from src.stage_data import get_stage_data
 
 def shape_outline(shape):
     normalized = shape.lower()
@@ -21,73 +21,21 @@ def shape_outline(shape):
 def show_results(patient, uploaded_xray):
 
     ai_result = st.session_state.get("ai_result", {})
-    stage = ai_result.get("stage", patient["stage"])
+
+    stage = ai_result.get("stage")
     confidence = ai_result.get("confidence")
 
-    stage_data = {
-        "CS1": {
-            "description": "Pre-growth",
-            "interpretation": (
-                "The morphological characteristics of C2, C3, and C4 indicate "
-                "that the patient is in the pre-growth stage of mandibular development."
-            ),
-            "concavity": "None / None / None",
-            "shape": "Trapezoid / Trapezoid / Trapezoid",
-        },
-        "CS2": {
-            "description": "Acceleration of Growth Begins",
-            "interpretation": (
-                "The morphological characteristics of C2, C3, "
-                "and C4 indicate that mandibular growth acceleration "
-                "has begun."
-            ),
-            "concavity": "Moderate / Moderate / Moderate",
-            "shape": "Rectangular Horizontal / Trapezoidal / Trapezoidal",
-        },
+    if stage not in ["CS1", "CS2", "CS3", "CS4", "CS5", "CS6"]:
+        st.error("AI prediction is unavailable or contains an invalid CVM stage.")
+        return
 
-        "CS3": {
-            "description": "Peak Growth Approaching",
-            "interpretation": (
-                "The morphological characteristics of C2, C3, and C4 indicate "
-                "that mandibular growth is approaching its peak period."
-            ),
-            "concavity": "Moderate / Deep / Deep",
-            "shape": "Trapezoidal / Rectangular Horizontal / Square",
-        },
-        "CS4": {
-            "description": "Peak Growth Passed Recently",
-            "interpretation": (
-                "The morphological characteristics of C2, C3, "
-                "and C4 indicate that the peak mandibular growth "
-                "period has recently passed."
-            ),
-            "concavity": "Deep / Moderate / Moderate",
-            "shape": "Trapezoid / Square / Rectangular Horizontal",
-        },
+    current_stage = get_stage_data(stage)
 
-        "CS5": {
-            "description": "Growth Deceleration",
-            "interpretation": (
-                "The morphological characteristics of C2, C3, and C4 indicate "
-                "that mandibular growth is decelerating and approaching completion."
-            ),
-            "concavity": "Deep / Deep / Deep",
-            "shape": "Square / Rectangular Vertical / Rectangular Vertical",
-        },
-        "CS6": {
-            "description": "Growth Completed",
-            "interpretation": (
-                "The morphological characteristics of C2, C3, "
-                "and C4 indicate that mandibular growth has "
-                "essentially been completed."
-            ),
-            "concavity": "Deep / Deep / Deep",
-            "shape": "Rectangular Vertical / Rectangular Vertical / Rectangular Vertical",
-        }
-    }
-
-    current_stage = stage_data.get(stage, stage_data["CS4"])
-    display_confidence = f"{confidence:.1f}%" if confidence is not None else current_stage["confidence"]
+    display_confidence = (
+        f"{confidence:.1f}%"
+        if confidence is not None
+        else "Unavailable"
+    )
 
     # ============================================================
     # PAGE STYLING
@@ -333,10 +281,8 @@ def show_results(patient, uploaded_xray):
         align-items: center;
         width: 100%;
     }
-
     </style>
     """, unsafe_allow_html=True)
-
 
     # ============================================================
     # HEADER
@@ -349,6 +295,8 @@ def show_results(patient, uploaded_xray):
             st.session_state["show_results"] = False
             st.session_state.pop("selected_patient", None)
             st.session_state.pop("uploaded_xray", None)
+            st.session_state.pop("selected_xray_id", None)
+            st.session_state.pop("ai_result", None)
             st.rerun()
 
     st.markdown(
@@ -360,7 +308,7 @@ def show_results(patient, uploaded_xray):
             <div class="result-header-info">
                 <div>
                     <div class="header-label">Patient ID</div>
-                    <div class="header-value">{patient.iloc[0]}</div>
+                    <div class="header-value">{patient['patient_id']}</div>
                 </div>
                 <div>
                     <div class="header-label">Date</div>
@@ -395,10 +343,16 @@ def show_results(patient, uploaded_xray):
 
             if detection_results:
                 annotated_image = detection_results[0].plot()
-                st.image(annotated_image, channels="BGR", width=450)
+                st.image(
+                    annotated_image,
+                    channels="BGR",
+                    width=450)
             else:
-                st.image(uploaded_xray, width=450)
-
+                if uploaded_xray is not None:
+                    uploaded_xray.seek(0)
+                    st.image(uploaded_xray, width=450)
+                else:
+                    st.warning("X-ray image is unavailable.")
 
         st.markdown("""
             </div>
@@ -505,7 +459,7 @@ def show_results(patient, uploaded_xray):
                     "Green: inferior border | Yellow: reference line | "
                     "Blue: endpoints | Red: deepest point and depth"
                 ),
-                use_container_width=True,
+                width="stretch",
             )
 
     # ============================================================
